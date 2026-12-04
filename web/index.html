@@ -2237,6 +2237,35 @@ function clearForfaitSelection() {
   syncRadioPills('.forfait-card');
 }
 
+// ═══ PROVENANCE PARTAGÉE (début) ═══
+// Bloc identique dans web/index.html et web/app/index.html (verrouillé par
+// web/provenance.test.js). Google pose un cookie _gcl_aw / _gcl_gb / _gcl_ag quand
+// le visiteur arrive par une annonce : on le lit à l'envoi de la demande pour que
+// Romain sache qu'elle vient de Google Ads. Ni l'identifiant du clic ni un nouveau
+// cookie ne sont enregistrés. _gcl_au, posé à tous les visiteurs, est ignoré.
+function provenancePub(cookies) {
+  let vu = false, clic = 0;
+  String(cookies || '').split(/;\s*/).forEach(c => {
+    const m = c.match(/^_gcl_(?:aw|gb|ag)=(.+)$/);
+    if (!m) return;
+    vu = true;
+    const t = m[1].match(/^GCL\.(\d{10})\./) || m[1].match(/\$i(\d{10})(?:\$|$)/);
+    if (t) clic = Math.max(clic, Number(t[1]));
+  });
+  if (!vu) return '';
+  const jour = clic ? ', clic du ' + new Date(clic * 1000).toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'Europe/Paris' }) : '';
+  return '[Provenance : Google Ads' + jour + ']';
+}
+// Ne doit jamais empêcher une demande de partir, ni passer outre un refus des cookies.
+function avecProvenance(notes) {
+  try {
+    if (localStorage.getItem('rb_cookies_v3') === 'min') return notes;
+    const p = provenancePub(document.cookie);
+    return p ? (notes ? notes + '\n' + p : p) : notes;
+  } catch (e) { return notes; }
+}
+// ═══ PROVENANCE PARTAGÉE (fin) ═══
+
 async function submitCalendarBooking() {
   // aria-disabled plutôt que disabled : un bouton disabled éjecte le focus
   // clavier vers <body> pendant l'envoi.
@@ -2287,7 +2316,7 @@ async function submitCalendarBooking() {
         p_vehicle: currentVehicle,
         p_prenom: p, p_nom: n, p_tel: t, p_email: e,
         p_start: selStart, p_end: selEnd,
-        p_notes: msg || null,
+        p_notes: avecProvenance(msg) || null,
         p_forfait: forfait,
         p_options: options,
         p_estimation_cents: est.total_cents,
@@ -3150,7 +3179,7 @@ function initVanCarousels() {
     <ul>
       <li><strong>Cookies techniques</strong> (essentiels) : nécessaires au fonctionnement du site, notamment pour la session Supabase (base de données). Ils ne peuvent pas être refusés.</li>
       <li><strong>Mesure d'audience</strong> (Google Analytics) : nous comptons les visites et les pages consultées, pour savoir ce qui intéresse les visiteurs et améliorer le site. Vous pouvez les refuser via « Gérer mes cookies » en bas de page.</li>
-      <li><strong>Mesure de conversion publicitaire</strong> (Google Ads) : si vous arrivez sur le site depuis une annonce Google et envoyez une demande de réservation, un cookie permet de compter cette demande pour mesurer l'efficacité de la campagne. Aucune donnée personnelle n'est transmise. Vous pouvez les refuser via « Gérer mes cookies » en bas de page.</li>
+      <li><strong>Mesure de conversion publicitaire</strong> (Google Ads) : si vous arrivez sur le site depuis une annonce Google et envoyez une demande de réservation, un cookie permet de compter cette demande pour mesurer l'efficacité de la campagne. Votre demande porte alors la mention « Google Ads » et la date du clic, à l'usage de RB-CapSO. Aucune donnée personnelle n'est transmise à Google. Vous pouvez les refuser via « Gérer mes cookies » en bas de page.</li>
       <li><strong>Cookies Google Maps</strong> : utilisés pour afficher la carte de localisation de l'atelier. Ils sont déposés uniquement si vous interagissez avec la carte.</li>
     </ul>
     <h3>Ce site n'utilise pas</h3>

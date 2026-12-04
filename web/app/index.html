@@ -3735,6 +3735,35 @@ function initDemande(slug){
   // Charger le calendrier
   loadDisponibilites(slug).then(ranges=>renderAvailCal(ranges));
 }
+// ═══ PROVENANCE PARTAGÉE (début) ═══
+// Bloc identique dans web/index.html et web/app/index.html (verrouillé par
+// web/provenance.test.js). Google pose un cookie _gcl_aw / _gcl_gb / _gcl_ag quand
+// le visiteur arrive par une annonce : on le lit à l'envoi de la demande pour que
+// Romain sache qu'elle vient de Google Ads. Ni l'identifiant du clic ni un nouveau
+// cookie ne sont enregistrés. _gcl_au, posé à tous les visiteurs, est ignoré.
+function provenancePub(cookies) {
+  let vu = false, clic = 0;
+  String(cookies || '').split(/;\s*/).forEach(c => {
+    const m = c.match(/^_gcl_(?:aw|gb|ag)=(.+)$/);
+    if (!m) return;
+    vu = true;
+    const t = m[1].match(/^GCL\.(\d{10})\./) || m[1].match(/\$i(\d{10})(?:\$|$)/);
+    if (t) clic = Math.max(clic, Number(t[1]));
+  });
+  if (!vu) return '';
+  const jour = clic ? ', clic du ' + new Date(clic * 1000).toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'Europe/Paris' }) : '';
+  return '[Provenance : Google Ads' + jour + ']';
+}
+// Ne doit jamais empêcher une demande de partir, ni passer outre un refus des cookies.
+function avecProvenance(notes) {
+  try {
+    if (localStorage.getItem('rb_cookies_v3') === 'min') return notes;
+    const p = provenancePub(document.cookie);
+    return p ? (notes ? notes + '\n' + p : p) : notes;
+  } catch (e) { return notes; }
+}
+// ═══ PROVENANCE PARTAGÉE (fin) ═══
+
 async function submitDemande(){
   const nom=v('dem_nom').trim(),pre=v('dem_pre').trim(),tel=v('dem_tel').trim();
   const mail=v('dem_mail').trim();
@@ -3769,7 +3798,7 @@ async function submitDemande(){
   try{
     const {error}=await sb.rpc('submit_booking',{
       p_vehicle:demSlug,p_prenom:pre,p_nom:nom,p_tel:tel,p_email:mail||null,
-      p_start:d1,p_end:d2,p_notes:fullNotes||null,p_forfait:f?f.l:null,
+      p_start:d1,p_end:d2,p_notes:avecProvenance(fullNotes)||null,p_forfait:f?f.l:null,
       p_options:options,p_estimation_cents:est.total_cents
     });
     if(error)throw error;
@@ -3864,6 +3893,10 @@ function renderDemandeCard(d){
   let h1dem='',h2dem='',cleanNotes=d.notes||'';
   const slotsMatch=(d.notes||'').match(/<SLOTS>([^|]*)\|([^<]*)<\/SLOTS>\n?/);
   if(slotsMatch){h1dem=slotsMatch[1]==='—'?'':slotsMatch[1];h2dem=slotsMatch[2]==='—'?'':slotsMatch[2];cleanNotes=(d.notes||'').replace(slotsMatch[0],'').trim();}
+  // Provenance publicitaire ajoutée par avecProvenance() à la fin des notes
+  let provenance='';
+  const provMatch=cleanNotes.match(/\n?\[Provenance : ([^\]\n]+)\]\s*$/);
+  if(provMatch){provenance=provMatch[1];cleanNotes=cleanNotes.slice(0,provMatch.index).trim();}
   const rows=[
     ['\u{1F464} Nom',(d.prenom||'')+' '+(d.nom||'—')],
     ['\u{1F4DE} Tél',d.tel||'—'],
@@ -3873,6 +3906,7 @@ function renderDemandeCard(d){
     d.forfait?['\u{1F6E3}\u{FE0F} Forfait km',d.forfait]:null,
     (Array.isArray(d.options)&&d.options.length)?['\u{1F3C4} Options',optionsLibelles(d.options)]:null,
     (d.estimation_cents!==null&&d.estimation_cents!==undefined)?['\u{1F4B6} Estimation vue par le client',fmtEuros(d.estimation_cents)+' (hors frais de service)']:null,
+    provenance?['\u{1F4E3} Provenance',provenance]:null,
   ].filter(Boolean);
   const rowsHtml=rows.map(r=>'<div class="dem-row"><span>'+escHtml(r[0])+'</span><span>'+escHtml(r[1])+'</span></div>').join('');
   const msgHtml=cleanNotes?'<div class="dem-msg">\u{1F4AC} '+escHtml(cleanNotes)+'</div>':'';
@@ -3881,6 +3915,7 @@ function renderDemandeCard(d){
     :isOption
       ?'<span style="font-size:10px;background:#fff3cd;color:#6b4c00;padding:2px 7px;border-radius:10px;font-weight:600">⭐ OPTION</span>'
       :'<span style="font-size:10px;background:#e7f3ff;color:#005faa;padding:2px 7px;border-radius:10px;font-weight:600">⏳ EN ATTENTE</span>';
+  const provBadge=provenance?' <span style="font-size:10px;background:#ede7f6;color:#4a2c8a;padding:2px 7px;border-radius:10px;font-weight:600">\u{1F4E3} GOOGLE ADS</span>':'';
   const demDataEncoded=encodeURIComponent(JSON.stringify({vehicle:d.vehicle,nom:d.nom||'',prenom:d.prenom||'',tel:d.tel||'',email:d.email||'',start_date:d.start_date||'',end_date:d.end_date||'',h1:h1dem,h2:h2dem,forfait:d.forfait||'',options:Array.isArray(d.options)?d.options:[]}));
   const actionsHtml=
     (d.tel?'<a class="btn btn-sm" href="tel:'+tel+'">\u{1F4DE} Appeler</a>':'')+
@@ -3890,7 +3925,7 @@ function renderDemandeCard(d){
     (!isConfirmee?'<button class="btn btn-sm" onclick="setDemStatus(\''+id+'\',\'confirmee\')">✅ Confirmer</button>':'')+
     '<button class="btn btn-sm" style="color:#c00;border-color:#fcc" onclick="setDemStatus(\''+id+'\',\'annulee\')">❌ Refuser</button>'+
     '<button class="btn btn-sm" style="color:#c00;border-color:#fcc" onclick="supprimerDemande(\''+id+'\')">\u{1F5D1}</button>';
-  div.innerHTML='<div class="dem-card-hdr"><div class="dem-veh">'+escHtml(info.ico)+' '+escHtml(info.name)+' '+statusBadge+'</div><div class="dem-date">'+escHtml(dt)+'</div></div>'+rowsHtml+msgHtml+'<div class="dem-actions">'+actionsHtml+'</div>';
+  div.innerHTML='<div class="dem-card-hdr"><div class="dem-veh">'+escHtml(info.ico)+' '+escHtml(info.name)+' '+statusBadge+provBadge+'</div><div class="dem-date">'+escHtml(dt)+'</div></div>'+rowsHtml+msgHtml+'<div class="dem-actions">'+actionsHtml+'</div>';
   return div;
 }
 async function setDemStatus(id,status){

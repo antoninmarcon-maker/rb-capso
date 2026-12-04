@@ -406,6 +406,16 @@ balise AW site-wide). Avec `ad_user_data=denied`, Google supprime
 l'envoi de la conversion. Retour arrière le jour même (commit revert).
 Ne pas retenter sans accepter de perdre le comptage des conversions.
 
+## Provenance notée sur chaque demande (2026-12-04)
+
+À l'envoi d'une demande, le site lit le cookie posé par Google (`_gcl_aw`, `_gcl_gb`,
+`_gcl_ag`) et ajoute `[Provenance : Google Ads, clic du JJ/MM/AAAA]` à la fin des notes.
+Romain le voit sur la carte de la demande dans /app (badge « GOOGLE ADS ») et, pour le
+formulaire public, dans l'email de notification (s'il y répond en citant le message, le
+client peut lire la mention). Rien n'est noté si le visiteur a refusé les cookies ; Safari
+peut effacer le cookie au bout de quelques jours : l'absence de mention ne prouve pas
+que la demande ne vient pas de la pub. Appels et WhatsApp ne sont pas couverts.
+
 ## Ce qui reste à faire
 
 ### Objectifs Google Ads : clic appel et clic message
